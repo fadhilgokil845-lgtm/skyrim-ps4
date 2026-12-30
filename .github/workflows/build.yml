@@ -1,0 +1,50 @@
+name: Build Skyrim Indo GoldHEN PRX
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install LLVM 18 (clang + lld)
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 lld-18 llvm-18 make git wget
+          sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-18 100
+          sudo update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-18 100
+          sudo update-alternatives --install /usr/bin/ld.lld ld.lld /usr/bin/ld.lld-18 100
+          sudo update-alternatives --install /usr/bin/llvm-ar llvm-ar /usr/bin/llvm-ar-18 100
+
+      - name: Download OpenOrbis PS4 Toolchain
+        run: |
+          mkdir -p /tmp/oo-toolchain
+          wget -q https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz -O /tmp/toolchain.tar.gz
+          tar -xzf /tmp/toolchain.tar.gz -C /tmp/oo-toolchain
+          OO_ROOT=$(dirname "$(find /tmp/oo-toolchain -name link.x | head -n 1)")
+          echo "OO_PS4_TOOLCHAIN=$OO_ROOT" >> "$GITHUB_ENV"
+
+      - name: Clone & Build GoldHEN Plugins SDK
+        run: |
+          git clone --depth 1 https://github.com/GoldHEN/GoldHEN_Plugins_SDK.git /tmp/GoldHEN_Plugins_SDK
+          make -C /tmp/GoldHEN_Plugins_SDK
+
+      - name: Build skyrim_indo.prx
+        env:
+          GOLDHEN_SDK: /tmp/GoldHEN_Plugins_SDK
+        run: |
+          make
+          ls -lh bin/skyrim_indo.prx
+
+      - name: Upload skyrim_indo.prx artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: skyrim_indo_prx
+          path: bin/skyrim_indo.prx
